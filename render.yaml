@@ -1,0 +1,33 @@
+# Render.com blueprint — the easiest free deploy.
+# In Render: New + > Blueprint > connect this repo. Then set the `sync: false`
+# secrets in the dashboard. Free plan sleeps after ~15 min idle (cold start on
+# the next message); fine for personal idea capture.
+services:
+  - type: web
+    name: whatsapp-idea-capture-bot
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: TRANSCRIBE_PROVIDER
+        value: groq
+      - key: GITHUB_REPO_OWNER
+        value: Sayeed-titan
+      - key: GITHUB_REPO_NAME
+        value: dream-project-hub
+      # --- secrets: set these in the Render dashboard, not in this file ---
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: PHONE_WHITELIST
+        sync: false

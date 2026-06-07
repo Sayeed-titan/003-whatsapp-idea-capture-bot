@@ -1,0 +1,10 @@
+# Keep secrets and local cruft out of the image.
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.git/
+.gitignore
+.DS_Store
+selftest.py
