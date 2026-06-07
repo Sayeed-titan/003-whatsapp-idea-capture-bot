@@ -32,6 +32,11 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip()
 TRANSCRIBE_MODEL = os.getenv("TRANSCRIBE_MODEL", "whisper-large-v3-turbo").strip()
 
+# --- Idea enrichment (LLM that drafts Problem/Audience/Why/Size/Next Step) --
+# "groq" -> free Groq chat completions (recommended). "none" -> skip enrichment.
+ENRICH_PROVIDER = os.getenv("ENRICH_PROVIDER", "groq").strip().lower()
+ENRICH_MODEL = os.getenv("ENRICH_MODEL", "llama-3.3-70b-versatile").strip()
+
 # --- GitHub (where ideas are saved) -----------------------------------------
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPO_OWNER = os.getenv("GITHUB_REPO_OWNER", "Sayeed-titan").strip()

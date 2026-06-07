@@ -13,6 +13,14 @@ _TAG_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Map LLM "rough_size" -> the template's checkbox lines.
+_SIZE_LABELS = (
+    ("weekend", "Weekend project (1-3 days)"),
+    ("small",   "Small app (1-4 weeks)"),
+    ("medium",  "Medium product (1-3 months)"),
+    ("big",     "Big product (3+ months)"),
+)
+
 
 def detect_category(text: str, default: str):
     """Return (category_tag, text_without_tag). Falls back to `default`."""
@@ -58,9 +66,41 @@ def build_filename(number: int, title: str, date: str | None = None) -> str:
     return f"IDEA_{date}_{number:03d}_{slugify(title)}.md"
 
 
+def _size_section(rough_size: str) -> str:
+    chosen = (rough_size or "").strip().lower()
+    return "\n".join(
+        f"- [{'x' if key == chosen else ' '}] {label}"
+        for key, label in _SIZE_LABELS
+    )
+
+
 def build_markdown(number: int, title: str, category: str, body: str,
-                   source: str = "WhatsApp", date: str | None = None) -> str:
+                   source: str = "WhatsApp", date: str | None = None,
+                   enriched: dict | None = None) -> str:
+    """Render the markdown file.
+
+    If `enriched` is provided (dict with keys problem/audience/why_it_works/
+    rough_size/notes/next_step), fill the template's sections from it. Otherwise
+    fall back to the original `<!-- TODO -->` placeholders.
+    """
     date = date or today_str()
+    if enriched:
+        problem = enriched.get("problem") or "_(no problem statement returned by enrichment)_"
+        audience = enriched.get("audience") or "_(no audience returned by enrichment)_"
+        why = enriched.get("why_it_works") or "_(no rationale returned by enrichment)_"
+        size_block = _size_section(enriched.get("rough_size", ""))
+        notes = enriched.get("notes") or "_(none yet)_"
+        next_step = enriched.get("next_step") or "_(no next step returned by enrichment)_"
+        enrich_footer = ""
+    else:
+        problem = "<!-- TODO: what frustration, gap, or need does this address? -->"
+        audience = "<!-- TODO: target user or customer -->"
+        why = "<!-- TODO: what makes this viable or interesting? -->"
+        size_block = _size_section("")
+        notes = "<!-- captured on the go; flesh out later -->"
+        next_step = "<!-- TODO: first concrete thing to do if you build this -->"
+        enrich_footer = ""
+
     return f"""# Idea #{number:03d} — {title}
 
 **Date captured:** {date}
@@ -74,25 +114,22 @@ def build_markdown(number: int, title: str, category: str, body: str,
 {body}
 
 ## The Problem It Solves
-<!-- TODO: what frustration, gap, or need does this address? -->
+{problem}
 
 ## Who Would Use This / Buy This
-<!-- TODO: target user or customer -->
+{audience}
 
 ## Why It Could Work
-<!-- TODO: what makes this viable or interesting? -->
+{why}
 
 ## Rough Size
-- [ ] Weekend project (1-3 days)
-- [ ] Small app (1-4 weeks)
-- [ ] Medium product (1-3 months)
-- [ ] Big product (3+ months)
+{size_block}
 
 ## Notes / Links / References
-<!-- captured on the go; flesh out later -->
+{notes}
 
 ---
 
 ## Next Step (if promoting)
-<!-- TODO: first concrete thing to do if you build this -->
-"""
+{next_step}
+{enrich_footer}"""

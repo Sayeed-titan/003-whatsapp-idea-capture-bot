@@ -45,8 +45,17 @@ def offline_checks() -> bool:
         == "Build an AI that prices software projects."
     assert build_filename(5, "Hello World").startswith("IDEA_") \
         and "_005_hello-world.md" in build_filename(5, "Hello World")
-    assert "# Idea #005 — Hello" in build_markdown(5, "Hello", "[TOOL]", "body text")
-    print(f"{OK} idea formatting logic")
+    md_blank = build_markdown(5, "Hello", "[TOOL]", "body text")
+    assert "# Idea #005 — Hello" in md_blank
+    assert "<!-- TODO" in md_blank, "blank template should still have TODO placeholders"
+    md_enriched = build_markdown(
+        5, "Hello", "[TOOL]", "body text",
+        enriched={"problem": "P", "audience": "A", "why_it_works": "W",
+                  "rough_size": "small", "notes": "N", "next_step": "NS"},
+    )
+    assert "<!-- TODO" not in md_enriched, "enriched template must not contain TODO placeholders"
+    assert "[x] Small app" in md_enriched, "enriched size should tick the matching box"
+    print(f"{OK} idea formatting logic (blank + enriched)")
 
     # 3. Config readiness report.
     print("\nConfig readiness (set in your .env / host env):")
@@ -65,6 +74,7 @@ def offline_checks() -> bool:
         ok = ok and present
     print(f"\n  saves to : {config.repo_full_name()}")
     print(f"  voice    : {config.TRANSCRIBE_PROVIDER}")
+    print(f"  enrich   : {config.ENRICH_PROVIDER} ({config.ENRICH_MODEL})")
     print(f"  whitelist: {len(config.PHONE_WHITELIST) or 'open to all'}")
     return ok
 

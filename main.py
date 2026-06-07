@@ -2,8 +2,10 @@
 WhatsApp Idea Capture Bot — Project #003
 ========================================
 Send a text or voice note on WhatsApp -> the bot transcribes voice (Groq Whisper,
-free), formats it into a proper IDEA_*.md file, and commits it to your private
-dream-project-hub repo via the GitHub API. It replies with the assigned dream #.
+free), drafts Problem/Audience/Why/Size/Next Step with a free Groq LLM, commits
+a structured IDEA_*.md to the private dream-project-hub repo, AND adds a row to
+DASHBOARD.md + DREAMER.md so it shows up in the indexes. Replies with the
+assigned dream #.
 
 Run locally:   python main.py
 Run in cloud:  uvicorn main:app --host 0.0.0.0 --port $PORT
@@ -14,8 +16,10 @@ import os
 from fastapi import FastAPI, Form, Request, Response
 import uvicorn
 
-from bot import config, github_store
-from bot.idea_format import build_filename, build_markdown, detect_category, make_title
+from bot import config, enrich, github_store, hub_updater
+from bot.enrich import EnrichmentError
+from bot.idea_format import (build_filename, build_markdown, detect_category,
+                             make_title, today_str)
 from bot.transcribe import TranscriptionError, is_enabled, transcribe
 from bot.twilio_io import download_twilio_media, ext_for, twiml_reply
 
@@ -47,6 +51,8 @@ def health():
         "saves_to": config.repo_full_name(),
         "branch": config.GITHUB_BRANCH or "(repo default)",
         "voice": config.TRANSCRIBE_PROVIDER if is_enabled() else "disabled",
+        "enrich": config.ENRICH_PROVIDER if enrich.is_enabled() else "disabled",
+        "enrich_model": config.ENRICH_MODEL if enrich.is_enabled() else None,
         "github_token_set": bool(config.GITHUB_TOKEN),
         "whitelist_size": len(config.PHONE_WHITELIST),
     }
@@ -108,15 +114,37 @@ async def webhook(
         return _xml("Send me an idea as text or a voice note and I'll save it to your hub. 💡")
 
     category, cleaned = detect_category(idea_text, config.DEFAULT_CATEGORY)
-    title = make_title(cleaned)
+
+    # Draft the structured fields with a free LLM. Non-fatal — empty template
+    # is still better than no capture.
+    enriched = None
+    if enrich.is_enabled():
+        try:
+            enriched = enrich.enrich(cleaned)
+            log.info("Enriched idea via %s", config.ENRICH_MODEL)
+        except EnrichmentError as exc:
+            log.warning("Enrichment skipped: %s", exc)
+        except Exception:
+            log.exception("Enrichment crashed — falling back to empty template")
+
+    title = (enriched or {}).get("title") or make_title(cleaned)
+    captured_date = today_str()
+    enriched_source = (
+        f"{source} (auto-captured via bot #003, enriched by {config.ENRICH_MODEL} on Groq)"
+        if enriched else f"{source} (auto-captured via bot #003)"
+    )
 
     # Save to GitHub.
     try:
         repo = github_store.get_repo()
         branch = github_store.resolve_branch(repo)
         number = github_store.next_number(repo, branch)
-        path = f"{config.IDEAS_DIR}/{build_filename(number, title)}"
-        markdown = build_markdown(number, title, category, cleaned, source=source)
+        filename = build_filename(number, title, date=captured_date)
+        path = f"{config.IDEAS_DIR}/{filename}"
+        markdown = build_markdown(
+            number, title, category, cleaned,
+            source=enriched_source, date=captured_date, enriched=enriched,
+        )
         github_store.create_idea_file(
             repo, branch, path, markdown,
             f"Capture Dream #{number:03d} — {title} (via WhatsApp bot)",
@@ -125,12 +153,26 @@ async def webhook(
         log.exception("Failed to save idea to GitHub")
         return _xml(f"Couldn't save the idea — GitHub error ({type(exc).__name__}). Check the bot logs.")
 
+    # Best-effort: add a row to DASHBOARD.md + DREAMER.md.
+    try:
+        results = hub_updater.add_to_hub_indexes(
+            repo, branch,
+            number=number, title=title, file_path=path,
+            category=category, captured_date=captured_date,
+        )
+        log.info("Hub index updates: %s", results)
+    except Exception:
+        log.exception("Hub index update crashed — idea file already saved, ignoring")
+
     log.info("Captured #%03d: %s", number, title)
-    return _xml(
+    reply = (
         f"✅ Captured Dream #{number:03d} — {title}\n"
         f"Tag: {category}\n"
         f"Saved to {config.GITHUB_REPO_NAME}/{config.IDEAS_DIR}."
     )
+    if enriched:
+        reply += "\nDraft brief written (Problem / Audience / Size / Next Step). Edit in the file."
+    return _xml(reply)
 
 
 if __name__ == "__main__":

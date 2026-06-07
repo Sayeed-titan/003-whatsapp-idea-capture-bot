@@ -16,6 +16,10 @@ services:
         value: "3.12.7"
       - key: TRANSCRIBE_PROVIDER
         value: groq
+      - key: ENRICH_PROVIDER
+        value: groq
+      - key: ENRICH_MODEL
+        value: llama-3.3-70b-versatile
       - key: GITHUB_REPO_OWNER
         value: Sayeed-titan
       - key: GITHUB_REPO_NAME
