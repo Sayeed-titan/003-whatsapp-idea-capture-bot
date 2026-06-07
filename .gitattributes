@@ -1,0 +1,4 @@
+# Store text files with LF in the repo so Linux hosts (Docker/Fly/Render) never
+# choke on CRLF in shell scripts. PowerShell scripts keep CRLF for Windows.
+* text=auto eol=lf
+*.ps1 text eol=crlf
